@@ -1,0 +1,66 @@
+import Matrix1000
+
+
+def _example_patch():
+    test_data = Matrix1000.make_test_data()
+    return list(next(iter(test_data.programs)).message.byte_list)
+
+
+def _definition_by_name():
+    return {
+        definition["name"]: definition
+        for definition in Matrix1000.parameterDefinitions()
+    }
+
+
+def _value_by_id(patch, only_active=False):
+    return {
+        entry["param_id"]: entry["value"]
+        for entry in Matrix1000.parameterValues(patch, only_active)
+    }
+
+
+def test_parameter_model_covers_all_stored_matrix_parameters():
+    definitions = Matrix1000.parameterDefinitions()
+
+    assert len(definitions) == 146
+    assert [definition["param_id"] for definition in definitions] == list(range(146))
+    assert definitions[0]["name"] == "Keyboard Mode"
+    assert definitions[-1]["name"] == "Matrix Modulation Bus 9 Destination"
+
+
+def test_parameter_values_can_report_only_active_controls():
+    patch = _example_patch()
+
+    assert len(Matrix1000.parameterValues(patch)) == 146
+    assert len(Matrix1000.parameterValues(patch, onlyActive=True)) < 146
+
+
+def test_setting_bitfield_preserves_sibling_and_rebuilds_checksum():
+    patch = _example_patch()
+    definitions = _definition_by_name()
+    pitch_bend_id = definitions["DCO 1 Pitch Bend"]["param_id"]
+    vibrato_id = definitions["DCO 1 Vibrato"]["param_id"]
+    before = _value_by_id(patch)
+    new_value = "Off" if before[pitch_bend_id] == "On" else "On"
+
+    assert Matrix1000.setParameterValues(
+        patch, [{"param_id": pitch_bend_id, "value": new_value}]
+    )
+
+    after = _value_by_id(patch)
+    assert after[pitch_bend_id] == new_value
+    assert after[vibrato_id] == before[vibrato_id]
+    assert patch[-2] == sum(Matrix1000.denibble(patch, 5, len(patch) - 2)) & 0x7f
+
+
+def test_setting_signed_modulation_amount_roundtrips():
+    patch = _example_patch()
+    definition = _definition_by_name()["VCF Frequency by Env 1 Amount"]
+
+    assert Matrix1000.setParameterValues(
+        patch, [{"param_id": definition["param_id"], "value": -64}]
+    )
+
+    assert _value_by_id(patch)[definition["param_id"]] == -64
+
