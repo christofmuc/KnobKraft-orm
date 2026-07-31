@@ -64,3 +64,30 @@ def test_setting_signed_modulation_amount_roundtrips():
 
     assert _value_by_id(patch)[definition["param_id"]] == -64
 
+
+def test_unsigned_fields_ignore_unrelated_upper_bits():
+    patch = _example_patch()
+    definitions = _definition_by_name()
+    keyboard_mode = definitions["Keyboard Mode"]
+
+    value = _value_by_id(patch)[keyboard_mode["param_id"]]
+
+    assert value in keyboard_mode["values"]
+
+
+def test_active_portamento_and_ramp_parameters_follow_all_native_uses():
+    patch = _example_patch()
+    definitions = _definition_by_name()
+    changes = [
+        {"param_id": definitions["DCO 1 Portamento"]["param_id"], "value": "On"},
+        {"param_id": definitions["VCF Portamento"]["param_id"], "value": "Off"},
+        {
+            "param_id": definitions["LFO 1 Amplitude by Ramp 1 Amount"]["param_id"],
+            "value": 1,
+        },
+    ]
+    assert Matrix1000.setParameterValues(patch, changes)
+    active_ids = _value_by_id(patch, only_active=True)
+
+    assert definitions["Portamento Initial Rate"]["param_id"] in active_ids
+    assert definitions["Ramp 1 Rate"]["param_id"] in active_ids

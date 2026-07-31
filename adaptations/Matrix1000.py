@@ -263,7 +263,7 @@ def _nonzero(payload, value):
 
 def _portamento_enabled(payload, value):
     del value
-    return bool(payload[29] & 0x01)
+    return bool(payload[21] & 0x01 or payload[23] & 0x01 or payload[29] & 0x01)
 
 
 def _raw_mask_enabled(index, mask):
@@ -359,8 +359,12 @@ def _parameter_specs():
     for point in range(1, 6):
         add(f"Tracking Point {point}", 76 + point, 6, active=tracking_used)
 
-    ramp_1_used = _modulation_source_used(7)
-    ramp_2_used = _modulation_source_used(8)
+    ramp_1_used = lambda payload, value: (
+        payload[97] != 0 or any(payload[index] == 7 for index in _MOD_SOURCE_INDEXES)
+    )
+    ramp_2_used = lambda payload, value: (
+        payload[98] != 0 or any(payload[index] == 8 for index in _MOD_SOURCE_INDEXES)
+    )
     add("Ramp 1 Rate", 82, 6, active=ramp_1_used)
     add("Ramp 1 Mode", 83, 2, _RAMP_MODES, active=ramp_1_used)
     add("Ramp 2 Rate", 84, 6, active=ramp_2_used)
@@ -415,6 +419,8 @@ def _decode_parameter_value(payload, spec):
         raw_value = (raw_value >> spec["bit"]) & 0x01
     elif spec["bits"] < 0 and raw_value >= 0x80:
         raw_value -= 0x100
+    elif spec["bits"] > 0:
+        raw_value &= (1 << spec["bits"]) - 1
     choices = spec["choices"]
     if choices is not None and 0 <= raw_value < len(choices):
         return choices[raw_value]

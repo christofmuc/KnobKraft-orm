@@ -48,11 +48,16 @@ def require_implemented(function_implemented):
 
 
 def _parameter_allowed_values(definition):
+    if "test_values" in definition:
+        return list(definition["test_values"])
     if definition.get("param_type") == "choice":
         return list(definition.get("values", []))
     value_range = definition.get("values", [0, 0])
     start = int(value_range[0])
     end = int(value_range[1])
+    if definition.get("param_type") == "list":
+        length = int(definition.get("list_length", 1))
+        return [[start] * length, [end] * length]
     return list(range(start, end + 1))
 
 

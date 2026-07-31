@@ -59,6 +59,7 @@ set(adaptation_files_test_shipped
     "test_Roland_SE02.py"
     "test_Sequential_Fourm.py"
     "test_Sequential_Pro_3.py"
+    "test_Sequential_Prophet_Rev2.py"
     "test_YamahaRefaceDX.py"
 )
 
@@ -66,6 +67,7 @@ set(adaptation_files_test_only
 	"KawaiK3.py" 
 	"KorgDW8000.py" 
 	"Matrix1000.py" 
+	"Sequential Prophet Rev2.py"
 	"YamahaRefaceDX.py"
 )
 
