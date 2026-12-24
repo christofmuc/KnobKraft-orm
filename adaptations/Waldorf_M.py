@@ -16,6 +16,11 @@ WALDORF_ID = 0x3e
 WALDORF_M = 0x30
 REQUEST_PATCH = 0x74
 SINGLE_PATCH = 0x72
+REQUEST_GLOBAL_PARAMETER = 0x7c
+GLOBAL_PARAMETER = 0x7d
+# Parameter number 6 with 8192 added, low 7 bits first. Waldorf's sysex document lists MIDI_CHANNEL as 5, but the
+# M counts the global parameters from 1.
+MIDI_CHANNEL_PARAMETER = [0x06, 0x40]
 BANK_SIZE = 128
 
 DEVICE_ID_DETECTED: Optional[int] = None  # If auto detection works, we can save the real device ID here
@@ -26,9 +31,9 @@ def name():
 
 
 def createDeviceDetectMessage(device_id):
-    # Just request the edit buffer - allegedly, it does not use the device id so that could be quick
-    # The parameter is ignored, it defaults to 0x7f 127 when it hasn't been detected yet
-    return createEditBufferRequest(127)
+    # Ask for the MIDI channel
+    return ([0xf0, WALDORF_ID, WALDORF_M, 0x7f, REQUEST_GLOBAL_PARAMETER, 0x00]
+            + MIDI_CHANNEL_PARAMETER + [0x00, 0x00, 0x00, 0xf7])
 
 
 def needsChannelSpecificDetection():
@@ -41,9 +46,14 @@ def deviceDetectWaitMilliseconds():
 
 def channelIfValidDeviceResponse(message):
     global DEVICE_ID_DETECTED
-    if isEditBufferDump(message):
+    if (len(message) == 12
+            and message[0] == 0xf0
+            and message[1] == WALDORF_ID
+            and message[2] == WALDORF_M
+            and message[4] == GLOBAL_PARAMETER
+            and message[6:8] == MIDI_CHANNEL_PARAMETER):
         DEVICE_ID_DETECTED = message[3]
-        return message[3] & 0x0f
+        return message[8] - 1  # The M counts its channels from 1
     return -1
 
 
@@ -143,4 +153,6 @@ def make_test_data():
         program = "f0 3e 30 00 72 01 4a 6f 75 72 6e 65 79 20 74 6f 20 4d 20 56 53 20 20 20 20 20 20 20 20 20 20 00 00 00 00 00 00 40 00 40 00 40 04 40 00 40 0a 40 03 40 03 40 00 40 03 40 0b 40 00 40 00 40 00 40 01 40 00 40 04 40 04 40 00 40 0a 40 03 40 03 40 00 40 03 40 09 40 00 40 00 40 00 40 00 40 00 40 0c 40 00 40 01 40 2d 40 00 40 00 40 03 40 03 40 00 40 03 40 00 40 01 40 00 40 19 40 3a 40 01 40 6f 3f 00 40 00 40 03 40 03 40 00 40 03 40 00 40 00 40 00 40 00 40 40 40 40 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 48 40 00 40 03 40 02 40 2e 40 00 40 03 40 03 40 00 40 03 40 00 40 1a 40 7c 3f 38 40 12 40 3e 40 00 40 03 40 03 40 00 40 03 40 00 40 00 40 03 40 0b 40 1d 40 5d 40 68 40 46 40 03 40 00 40 00 40 00 40 03 40 00 40 03 40 00 40 01 40 10 40 00 40 1d 40 3d 40 0f 40 7f 40 03 40 00 40 03 40 00 40 03 40 00 40 03 40 00 40 03 40 00 40 01 40 01 40 1d 40 7f 40 45 40 00 40 46 40 7f 40 00 40 00 40 01 40 00 40 45 40 7f 40 45 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 02 40 01 40 00 40 06 40 00 40 00 40 00 40 00 40 00 40 7f 40 00 40 00 40 00 40 00 40 00 40 00 40 15 40 00 40 00 40 00 40 19 40 1e 40 06 40 00 40 01 40 00 40 7f 40 00 40 5f 40 00 40 3f 40 07 40 00 40 00 40 00 40 00 40 01 40 00 40 00 40 00 40 00 40 28 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 00 00 00 00 40 00 40 7f f7"
         yield testing.ProgramTestData(message=program, name="Journey to M VS        ")
 
-    return testing.TestData(sysex="testData/Waldorf_M/Wavetable-El.-Piano.syx", program_generator=programs, edit_buffer_generator=editbuffers, friendly_bank_name=(7, "Bank 07"))
+    return testing.TestData(sysex="testData/Waldorf_M/Wavetable-El.-Piano.syx", program_generator=programs, edit_buffer_generator=editbuffers, friendly_bank_name=(7, "Bank 07"),
+                            device_detect_call="F0 3E 30 7F 7C 00 06 40 00 00 00 F7",
+                            device_detect_reply=("F0 3E 30 00 7D 00 06 40 07 40 01 F7", 6))
