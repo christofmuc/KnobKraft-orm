@@ -39,6 +39,9 @@
 #include <spdlog/logger.h>
 
 class LogViewLogger;
+#ifdef ORM_WEB_EDITOR
+class WebEditor;
+#endif
 
 class MainComponent : public Component, private ChangeListener
 {
@@ -111,6 +114,10 @@ private:
 	MidiLogPanel midiLogView_;
 	knobkraft::AdaptationView adaptationView_;
 	InsetBox midiLogArea_;
+#ifdef ORM_WEB_EDITOR
+	void loadWebEditorPatch();
+	std::unique_ptr<WebEditor> webEditor_;
+#endif
 	std::unique_ptr<SettingsView> settingsView_;
 	std::unique_ptr<SetupView> setupView_;
 	std::unique_ptr<LogViewLogger> logger_;
