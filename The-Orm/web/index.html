@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>KnobKraft Web Editor</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #141d26; color: #e3edf3; font: 14px "Segoe UI", sans-serif; color-scheme: dark }
+header, footer { display: flex; align-items: center; gap: 14px; padding: 12px 18px }
+header { height: 62px; border-bottom: 1px solid #354450 }
+h1 { margin: 0; font-size: 19px }
+input, select, button { font: inherit; background: #20303d; border: 1px solid #506370; border-radius: 6px; padding: 6px; min-width: 0 }
+button, select, input[type=range] { cursor: pointer }
+#search { margin-left: auto }
+main { height: calc(100vh - 112px); display: grid; grid-template-columns: 1fr minmax(310px,36%); gap: 10px; padding: 12px }
+#panel, #list { overflow: auto; scrollbar-color: #536978 #14212c }
+#panel { min-width: 0 }
+#list { background: #1d2934; border-radius: 8px }
+label { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 9px 14px; border-bottom: 1px solid #32414e; align-items: center }
+label.active { background: #234340; border-left: 3px solid #7fe0c6 }
+label input { grid-column: 1 / -1; width: 100%; padding: 0; accent-color: #7fe0c6 }
+select { max-width: 145px }
+output, #count { color: #7fe0c6 }
+footer { height: 50px; font-size: 13px }
+footer button { margin-left: auto }
+dialog { background: #1d2934; color: inherit; max-width: 80vw }
+pre { white-space: pre-wrap }
+svg { display: block }
+</style>
+</head>
+<body>
+<header><h1>KnobKraft</h1><span id="count"></span>
+<input id="search" type="search" aria-label="Filter parameters" placeholder="Find a parameter"></header>
+<main><div id="panel">Waiting for the editor…</div><div id="list"></div></main>
+<footer><span id="status">Drag or scroll a knob. Double-click to restore its loaded value.</span>
+<button id="about">Rackkit license</button></footer>
+<dialog id="license"><form method="dialog"><button>Close</button></form><pre></pre></dialog>
+<script type="module" src="editor.js"></script>
+</body></html>

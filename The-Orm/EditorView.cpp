@@ -5,6 +5,9 @@
 */
 
 #include "EditorView.h"
+#ifdef ORM_WEB_EDITOR
+#include "WebEditor.h"
+#endif
 
 #include "EnvelopeControl.h"
 #include "RotaryWithLabel.h"
@@ -469,6 +472,14 @@ EditorView::EditorView(std::shared_ptr<midikraft::BCR2000> bcr)
     updateAssignmentHighlight();
 
     LambdaButtonStrip::TButtonMap buttons = {
+#ifdef ORM_WEB_EDITOR
+        { "webEditor", { "Web editor", [this]() {
+            if (!webEditor_)
+                webEditor_ = std::make_unique<WebEditor>(uiModel_, uiValueTree_, webPatchAvailable_);
+            webEditor_->setVisible(true);
+            webEditor_->toFront(true);
+        } } },
+#endif
         { "newLayout", { "New layout", [this]() { handleNewLayoutRequested(); } } },
         { "loadAssignments", { "Load layout", [this]() { handleLoadAssignmentsRequested(); } } },
         { "saveAssignments", { "Save layout", [this]() { handleSaveAssignmentsRequested(); } } },
@@ -662,6 +673,10 @@ void EditorView::changeListenerCallback(juce::ChangeBroadcaster* source)
 {
     if (auto* current = dynamic_cast<CurrentSynth*>(source))
     {
+#ifdef ORM_WEB_EDITOR
+        webEditor_.reset();
+        webPatchAvailable_ = false;
+#endif
         flushAssignmentsIfDirty();
         currentSynthName_.clear();
         currentLayoutNode_ = {};
@@ -1085,6 +1100,11 @@ void EditorView::setEditorPatch(std::shared_ptr<midikraft::Synth> synth, std::sh
     else
         editorPatchHolder_.reset();
     patchTextBox_.fillTextBox(editorPatchHolder_);
+#ifdef ORM_WEB_EDITOR
+    webPatchAvailable_ = editorPatchHolder_ != nullptr && synth == UIModel::currentSynthOfPatchSmart();
+    if (webEditor_)
+        webEditor_->patchChanged(webPatchAvailable_);
+#endif
 }
 
 void EditorView::refreshEditorPatch()

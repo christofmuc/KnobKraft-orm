@@ -131,6 +131,16 @@ set(MIDIKRAFT_LIBRARIES
 )
 
 add_executable(KnobKraftOrm MACOSX_BUNDLE WIN32 ${KnobKraftOrm_ICON} ${SOURCES})
+if(ORM_WEB_EDITOR)
+    juce_add_binary_data(EditorResources HEADER_NAME EditorResources.h NAMESPACE EditorResources
+        SOURCES web/index.html web/editor.js web/rackkit/rackkit-logic.js
+                web/rackkit/rackkit-panel.js web/rackkit/rackkit-LICENSE.txt)
+    target_sources(KnobKraftOrm PRIVATE WebEditor.cpp WebEditor.h)
+    target_compile_definitions(KnobKraftOrm PRIVATE ORM_WEB_EDITOR=1)
+    target_link_libraries(KnobKraftOrm PRIVATE EditorResources)
+    add_executable(WebEditorSmoke WIN32 EXCLUDE_FROM_ALL WebEditorSmoke.cpp WebEditor.cpp)
+    target_link_libraries(WebEditorSmoke PRIVATE juce-utils EditorResources)
+endif()
 target_include_directories(KnobKraftOrm INTERFACE ${CMAKE_CURRENT_LIST_DIR})
 if (CRASH_REPORTING)
   target_include_directories(KnobKraftOrm SYSTEM PRIVATE "${SENTRY_INSTALL_PATH}/include")
