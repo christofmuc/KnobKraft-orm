@@ -5,6 +5,11 @@
 */
 
 #include "MainComponent.h"
+#ifdef ORM_WEB_EDITOR
+#include "WebEditor.h"
+#include "Capability.h"
+#include "MidiLocationCapability.h"
+#endif
 
 #include "Logger.h"
 #include "MidiController.h"
@@ -274,7 +279,11 @@ MainComponent::MainComponent(bool makeYourOwnSize) :
 		{2, { "MIDI", { { "Auto-detect synths" }, { kSynthDetection},  { kRetrievePatches }, { kFetchEditBuffer }, { kReceiveManualDump }, { kMidiTest}, { kFullMidiLog }, { kSysexMidiLog} }}},
 		{3, { "Patches", { { kLoadSysEx}, { kExportSysEx }, { kExportBank},  { kExportPIF}, { kShowDiff} }}},
 		{4, { "Categories", { { "Edit categories" }, {{ "Show category naming rules file"}},  {"Edit category import mapping"},  {"Rerun auto categorize"}}}},
-		{5, { "View", { { "Open 2nd window" }, {"Scale 75%"}, {"Scale 100%"}, {"Scale 125%"}, {"Scale 150%"}, {"Scale 175%"}, {"Scale 200%"}}}},
+		{5, { "View", { { "Open 2nd window" },
+#ifdef ORM_WEB_EDITOR
+			{ "Web editor" },
+#endif
+			{"Scale 75%"}, {"Scale 100%"}, {"Scale 125%"}, {"Scale 150%"}, {"Scale 175%"}, {"Scale 200%"}}}},
 		{6, { "Options", { { kCreateNewAdaptation}, { kSelectAdaptationDirect} }}},
 		{7, { "Help", {
 #ifndef _DEBUG
@@ -386,6 +395,14 @@ MainComponent::MainComponent(bool makeYourOwnSize) :
 		{ "Open 2nd window", { "Open 2nd window", [this]() {
 			openSecondMainWindow(false); 
 		} }},
+#ifdef ORM_WEB_EDITOR
+		{ "Web editor", { "Web editor", [this]() {
+			if (!webEditor_) webEditor_ = std::make_unique<WebEditor>();
+			if (!webEditor_->isVisible()) loadWebEditorPatch();
+			webEditor_->setVisible(true);
+			webEditor_->toFront(true);
+		} }},
+#endif
 		{ "Scale 75%", { "Scale 75%", [this]() { setZoomFactor(0.75f); }}},
 		{ "Scale 100%", { "Scale 100%", [this]() { setZoomFactor(1.0f); }}},
 		{ "Scale 125%", { "Scale 125%", [this]() { setZoomFactor(1.25f); }}},
@@ -513,6 +530,10 @@ MainComponent::MainComponent(bool makeYourOwnSize) :
 
 	UIModel::instance()->currentSynth_.addChangeListener(&synthList_);
 	UIModel::instance()->currentSynth_.addChangeListener(this);
+#ifdef ORM_WEB_EDITOR
+	UIModel::instance()->currentPatch_.addChangeListener(this);
+	UIModel::instance()->multiMode_.addChangeListener(this);
+#endif
 	UIModel::instance()->synthList_.addChangeListener(this);
 
 	// Is the active Synth persisted and active?
@@ -628,6 +649,11 @@ MainComponent::~MainComponent()
 	UIModel::instance()->synthList_.removeChangeListener(this);
 	UIModel::instance()->currentSynth_.removeChangeListener(&synthList_);
 	UIModel::instance()->currentSynth_.removeChangeListener(this);
+#ifdef ORM_WEB_EDITOR
+	UIModel::instance()->currentPatch_.removeChangeListener(this);
+	UIModel::instance()->multiMode_.removeChangeListener(this);
+	webEditor_.reset();
+#endif
 
 	Logger::setCurrentLogger(nullptr);
 
@@ -1018,8 +1044,45 @@ void MainComponent::refreshSynthList() {
 	patchList_.setPatches(patchList);
 }
 
+#ifdef ORM_WEB_EDITOR
+void MainComponent::loadWebEditorPatch()
+{
+	const auto selected = UIModel::currentPatch();
+	auto patch = selected.patch();
+	auto synth = patch ? selected.smartSynth() : nullptr;
+	if (!synth || (!UIModel::instance()->multiMode_.multiSynthMode() && synth.get() != UIModel::currentSynth()))
+		return webEditor_->clear();
+
+	auto location = midikraft::Capability::hasCapability<midikraft::MidiLocationCapability>(synth);
+	auto channel = location ? location->channel() : MidiChannel::invalidChannel();
+	auto port = location ? location->midiOutput() : juce::MidiDeviceInfo{};
+	WebEditor::Output send;
+	if (location && channel.isValid() && !port.identifier.isEmpty()) {
+		send = [synth, patch, location, channel, port](const std::vector<MidiMessage>& messages) {
+			// Selection changes are broadcast asynchronously. Recheck before every send.
+			if (UIModel::currentPatch().patch() != patch ||
+				(!UIModel::instance()->multiMode_.multiSynthMode() && UIModel::currentSynth() != synth.get()) ||
+				location->midiOutput().identifier != port.identifier || !location->channel().isValid() ||
+				location->channel().toZeroBasedInt() != channel.toZeroBasedInt())
+				return false;
+			auto output = midikraft::MidiController::instance()->getMidiOutput(port);
+			if (!output || !output->isValid()) return false;
+			synth->sendBlockOfMessagesToSynth(port, messages);
+			return true;
+		};
+	}
+	webEditor_->load(synth, patch, selected.patchNumber(), juce::String(synth->getName() + " / " + selected.name()), channel, send);
+}
+#endif
+
 void MainComponent::changeListenerCallback(ChangeBroadcaster* source)
 {
+#ifdef ORM_WEB_EDITOR
+	if (webEditor_ && webEditor_->isVisible() &&
+		(source == &UIModel::instance()->currentPatch_ || source == &UIModel::instance()->currentSynth_ ||
+		 source == &UIModel::instance()->multiMode_))
+		loadWebEditorPatch();
+#endif
 	if (source == midikraft::MidiController::instance()) {
 		// Kick off a new quickconfigure, as the MIDI interface setup has changed and synth available will be different
 		auto synthList = UIModel::instance()->synthList_.activeSynths();
