@@ -239,10 +239,9 @@ def _coerce_choice_value(spec, value):
         if value not in choices:
             raise ValueError(f"Unsupported value '{value}' for {spec['name']}")
         return choices.index(value)
-    index = int(value)
-    if index < 0 or index >= len(choices):
-        raise ValueError(f"Choice index {index} out of bounds for {spec['name']}")
-    return index
+    if type(value) is not int or not 0 <= value < len(choices):
+        raise ValueError(f"Invalid choice index {value!r} for {spec['name']}")
+    return value
 
 
 def _raw_value_for_spec(value, spec):

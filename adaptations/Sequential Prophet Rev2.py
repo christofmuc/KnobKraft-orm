@@ -100,7 +100,7 @@ def _parameter_specs():
         add(f"Amplifier Envelope {stage}", base + 1)
         add(f"Envelope 3 {stage}", base + 2)
     for lfo in range(1, 5):
-        add(f"LFO {lfo} Frequency", 52 + lfo, 0, 127 if lfo == 1 else 150)
+        add(f"LFO {lfo} Frequency", 52 + lfo, 0, 150)
         add(f"LFO {lfo} Shape", 56 + lfo, choices=_LFO_SHAPES)
         add(f"LFO {lfo} Amount", 60 + lfo)
         add(f"LFO {lfo} Destination", 64 + lfo, choices=_MOD_DESTINATIONS)
@@ -145,12 +145,12 @@ def _parameter_specs():
         add(f"Gated Sequencer Track {track} Steps", 124 + (track * 16), length=16)
     add("Unison Detune", 208)
     add("Pan Modulation Mode", 209, choices=["Alternate", "Fixed"])
+    # SysEx stores whole bytes, including 255 for tied notes and zero for
+    # unused velocities. Keep the raw codes intact across unpacking and edits.
     for voice in range(1, 7):
-        add(f"Polyphonic Sequencer Voice {voice} Notes", 256 + ((voice - 1) * 128), length=64)
-        # The SysEx format transmits 2046 of the nominal 2048 bytes, so the
-        # final voice has 62 serialized velocity cells.
-        velocity_length = 62 if voice == 6 else 64
-        add(f"Polyphonic Sequencer Voice {voice} Velocities", 320 + ((voice - 1) * 128), length=velocity_length)
+        start = 256 + ((voice - 1) * 128)
+        add(f"Polyphonic Sequencer Voice {voice} Notes", start, maximum=255, length=64)
+        add(f"Polyphonic Sequencer Voice {voice} Velocities", start + 64, maximum=255, length=64)
     return specs
 
 
@@ -170,6 +170,9 @@ def _expanded_specs():
             item = dict(spec)
             item.update({"layer": layer, "offset": offset,
                          "name": f"Layer {layer} {spec['name']}"})
+            # Only the last two bytes of the entire dump are absent (layer B).
+            if item["length"] is not None:
+                item["length"] = min(item["length"], TRANSMITTED_SIZE - offset - item["index"])
             expanded.append(item)
     expanded.extend(_GLOBAL_SPECS)
     for parameter_id, spec in enumerate(expanded):
@@ -207,6 +210,8 @@ def _encode(value, spec):
             if value not in choices:
                 raise ValueError(f"{value!r} is not valid for {spec['name']}")
             value = choices.index(value)
+        elif type(value) is not int or not 0 <= value < len(choices):
+            raise ValueError(f"Invalid choice index {value!r} for {spec['name']}")
     if spec["length"] is not None:
         if not isinstance(value, (list, tuple)) or len(value) != spec["length"]:
             raise ValueError(f"{spec['name']} requires {spec['length']} values")

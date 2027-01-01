@@ -42,6 +42,51 @@ TEST_CASE("native Rev2 parameters include the last choice and both independent l
     CHECK(synth.getParameterValues(nullptr, false).empty());
 }
 
+TEST_CASE("native Rev2 init dump values fit the published parameter definitions") {
+    midikraft::Rev2 synth;
+    auto patch = std::make_shared<midikraft::Rev2Patch>(); // Bundled Rev2_InitPatch.syx
+    const auto defs = synth.getParameterDefinitions();
+    const auto values = synth.getParameterValues(patch, false);
+    const auto features = synth.createFeatureVector(patch);
+    REQUIRE(values.size() == defs.size());
+    size_t offset = 0;
+    int lfos = 0, noteTracks = 0, velocityTracks = 0;
+    for (size_t i = 0; i < defs.size(); ++i) {
+        const auto& d = defs[i];
+        const auto& value = values[i].value;
+        CAPTURE(d.name);
+        if (d.name.ends_with("LFO 1 Freq")) {
+            ++lfos;
+            CHECK((int)d.values[1] == 150);
+            CHECK((int)value == 134);
+            CHECK(features.at(offset) == doctest::Approx(134.0 / 150));
+        }
+        if (d.name.ends_with("Poly Seq Note 1")) {
+            ++noteTracks;
+            REQUIRE(value.size() == 64);
+            CHECK(value[2].toString() == "Tie");
+            REQUIRE(d.values.size() == 256);
+            CHECK(d.values[255].toString() == "Tie");
+            CHECK(features.at(offset + 2 * 256 + 255) == 1.0f);
+        }
+        if (d.name.find("Poly Seq Vel") != std::string::npos) {
+            ++velocityTracks;
+            CHECK((int)d.values[0] == 0);
+            CHECK((int)d.values[1] == 255);
+            if (d.name.ends_with("Vel 1")) {
+                CHECK((int)value[0] == 255);
+                CHECK((int)value[7] == 0);
+            }
+        }
+        const bool choices = d.param_type == midikraft::CHOICE || d.param_type == midikraft::CHOICE_LIST;
+        offset += (value.isArray() ? value.size() : 1) * (choices ? d.values.size() : 1);
+    }
+    CHECK(offset == features.size());
+    CHECK(lfos == 2);
+    CHECK(noteTracks == 2);
+    CHECK(velocityTracks == 12);
+}
+
 TEST_CASE("parameter capability requires both read hooks and allows read-only adaptations") {
     py::scoped_interpreter python;
     std::shared_ptr<SynthParametersCapability> params;

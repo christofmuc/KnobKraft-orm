@@ -78,3 +78,31 @@ def test_layer_b_scalar_and_layer_a_list_roundtrip_independently():
     assert after[definitions["Layer A Oscillator 2 Shape"]["param_id"]] == before[
         definitions["Layer A Oscillator 2 Shape"]["param_id"]
     ]
+
+
+def test_final_velocity_cells_are_transmitted_only_for_layer_a():
+    patch = _patch()
+    defs = _definitions_by_name()
+    a, b = [defs[f"Layer {layer} Polyphonic Sequencer Voice 6 Velocities"] for layer in "AB"]
+    assert (a["list_length"], b["list_length"]) == (64, 62)
+    values = _values_by_id(patch)
+    velocities = values[a["param_id"]]
+    velocities[-2:] = [128, 255]
+    assert Rev2.setParameterValues(patch, [{"param_id": a["param_id"], "value": velocities}])
+    assert Rev2._payload(patch)[1022:1024] == [128, 255]
+    assert _values_by_id(patch)[b["param_id"]] == values[b["param_id"]]
+    with pytest.raises(ValueError):
+        Rev2.setParameterValues(patch, [{"param_id": b["param_id"], "value": velocities}])
+
+
+def test_numeric_choice_indices_are_limited_to_defined_labels():
+    patch = _patch()
+    shape = _definitions_by_name()["Layer A Oscillator 1 Shape"]["param_id"]
+    assert Rev2.setParameterValues(patch, [{"param_id": shape, "value": 4}])
+    assert _values_by_id(patch)[shape] == "Pulse"
+    before = patch.copy()
+    for invalid in (-1, 5, 127, 1.5):
+        with pytest.raises(ValueError):
+            Rev2.setParameterValues(patch, [{"param_id": shape, "value": 0},
+                                           {"param_id": shape, "value": invalid}])
+        assert patch == before

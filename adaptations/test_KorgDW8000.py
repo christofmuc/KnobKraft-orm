@@ -28,3 +28,11 @@ def test_invalid_edits_leave_the_patch_unchanged():
     assert not dw.setParameterValues(patch, [{"param_id": -1, "value": 4}])
     assert dw.createSetValueMessages(0, patch, [-1]) == []
     assert dw.createSetValueMessages(0, [0xf0, 0xf7], [1]) == []
+
+
+@pytest.mark.parametrize("index", [1.5, -0.5])
+def test_fractional_choice_rejects_entire_batch(index):
+    patch = [0] * 51
+    with pytest.raises(ValueError):
+        dw.setParameterValues(patch, [{"param_id": 2, "value": 21}, {"param_id": 0, "value": index}])
+    assert patch == [0] * 51
