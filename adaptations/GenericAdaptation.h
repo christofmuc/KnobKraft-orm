@@ -10,6 +10,7 @@
 
 #include "Synth.h"
 #include "Capability.h"
+#include "DetailedParametersCapability.h"
 #include "HasBanksCapability.h"
 #include "EditBufferCapability.h"
 #include "ProgramDumpCapability.h"
@@ -44,6 +45,7 @@ namespace knobkraft {
 	class GenericLegacyLoaderCapability;
 	class GenericCustomProgramChangeCapability;
 	class GenericUploadHandshakeCapability;
+	class GenericSynthParametersCapability;
 	void checkForPythonOutputAndLog();
 
 	extern const char *kIsEditBufferDump, *kIsPartOfEditBufferDump, *kCreateEditBufferRequest, *kConvertToEditBuffer,
@@ -61,7 +63,13 @@ namespace knobkraft {
 		*kGetStoredTags,
 		*kMessageTimings,
 		*kExpectsUploadReply,
-		*kIsPartOfUploadReply
+		*kIsPartOfUploadReply,
+		*kIndicateBankDownloadMethod,
+		*kGetParameterDefinitions,
+		*kGetParameterValues,
+		*kSetParameterValues,
+		*kCreateSetValueMessages,
+		*kCreateFeatureVector
 		;
 
 	extern std::vector<const char *> kAdaptationPythonFunctionNames;
@@ -78,6 +86,7 @@ namespace knobkraft {
 		public midikraft::RuntimeCapability<midikraft::LegacyLoaderCapability>,
 		public midikraft::RuntimeCapability<midikraft::CustomProgramChangeCapability>,
 		public midikraft::RuntimeCapability<midikraft::UploadHandshakeCapability>,
+		public midikraft::RuntimeCapability<midikraft::SynthParametersCapability>,
 		public midikraft::BankDownloadMethodIndicationCapability,
 		public midikraft::PatchTextCapability,
 		public midikraft::PatchEventCapability,
@@ -166,6 +175,8 @@ namespace knobkraft {
 		virtual bool hasCapability(midikraft::CustomProgramChangeCapability** outCapability) const override;
 		virtual bool hasCapability(std::shared_ptr<midikraft::UploadHandshakeCapability>& outCapability) const override;
 		virtual bool hasCapability(midikraft::UploadHandshakeCapability** outCapability) const override;
+		virtual bool hasCapability(std::shared_ptr<midikraft::SynthParametersCapability>& outCapability) const override;
+		virtual bool hasCapability(midikraft::SynthParametersCapability** outCapability) const override;
 
 		// Common error logging
 		void logAdaptationError(const char *methodName, std::exception &e) const;
@@ -207,6 +218,8 @@ namespace knobkraft {
 		std::shared_ptr<GenericCustomProgramChangeCapability> customProgramChangeCapabilityImpl_;
 		friend class GenericUploadHandshakeCapability;
 		std::shared_ptr<GenericUploadHandshakeCapability> uploadHandshakeCapabilityImpl_;
+		friend class GenericSynthParametersCapability;
+		std::shared_ptr<GenericSynthParametersCapability> synthParametersCapabilityImpl_;
 
 		template <typename ... Args> pybind11::object callMethod(std::string const &methodName, Args& ... args) const
 		{

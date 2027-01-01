@@ -86,6 +86,7 @@ set(Sources
 	GenericHasBankDescriptorsCapability.cpp GenericHasBankDescriptorsCapability.h
 	GenericHasBanksCapability.cpp GenericHasBanksCapability.h
 	GenericLegacyLoaderCapability.cpp GenericLegacyLoaderCapability.h
+	GenericSynthParametersCapability.cpp GenericSynthParametersCapability.h
 	GenericPatch.cpp GenericPatch.h
 	GenericProgramDumpCapability.cpp GenericProgramDumpCapability.h
 	GenericUploadHandshakeCapability.cpp GenericUploadHandshakeCapability.h

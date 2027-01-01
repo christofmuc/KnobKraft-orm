@@ -22,6 +22,7 @@
 #include "GenericHasBankDescriptorsCapability.h"
 #include "GenericLegacyLoaderCapability.h"
 #include "GenericUploadHandshakeCapability.h"
+#include "GenericSynthParametersCapability.h"
 
 #ifdef _MSC_VER
 #pragma warning ( push )
@@ -91,7 +92,12 @@ namespace knobkraft {
 		* kOnPatchSent = "onPatchSent",
 		* kMessageTimings = "messageTimings",
 		* kExpectsUploadReply = "expectsUploadReply",
-		* kIsPartOfUploadReply = "isPartOfUploadReply";
+		* kIsPartOfUploadReply = "isPartOfUploadReply",
+		* kGetParameterDefinitions = "parameterDefinitions",
+		* kGetParameterValues = "parameterValues",
+		* kSetParameterValues = "setParameterValues",
+		* kCreateSetValueMessages = "createSetValueMessages",
+		* kCreateFeatureVector = "createFeatureVector";
 
 	std::vector<const char*> kAdaptationPythonFunctionNames = {
 		kName,
@@ -137,7 +143,13 @@ namespace knobkraft {
 		kOnPatchSelected,
 		kOnPatchSent,
 		kExpectsUploadReply,
-		kIsPartOfUploadReply
+		kIsPartOfUploadReply,
+		kIndicateBankDownloadMethod,
+		kGetParameterDefinitions,
+		kGetParameterValues,
+		kSetParameterValues,
+		kCreateSetValueMessages,
+		kCreateFeatureVector
 	};
 
 	std::vector<const char*> kMinimalRequiredFunctionNames = {
@@ -183,6 +195,7 @@ namespace knobkraft {
 		legacyLoaderCapabilityImpl_ = std::make_shared<GenericLegacyLoaderCapability>(this);
 		customProgramChangeCapabilityImpl_ = std::make_shared<GenericCustomProgramChangeCapability>(this);
 		uploadHandshakeCapabilityImpl_ = std::make_shared<GenericUploadHandshakeCapability>(this);
+		synthParametersCapabilityImpl_ = std::make_shared<GenericSynthParametersCapability>(this);
 		try {
 			// Validate that the filename is a good idea
 			/*auto result = py::dict("filename"_a = pythonModuleFilePath);
@@ -222,6 +235,7 @@ namespace knobkraft {
 		legacyLoaderCapabilityImpl_ = std::make_shared<GenericLegacyLoaderCapability>(this);
 		customProgramChangeCapabilityImpl_ = std::make_shared<GenericCustomProgramChangeCapability>(this);
 		uploadHandshakeCapabilityImpl_ = std::make_shared<GenericUploadHandshakeCapability>(this);
+		synthParametersCapabilityImpl_ = std::make_shared<GenericSynthParametersCapability>(this);
 		adaptation_module = adaptationModule;
 	}
 
@@ -1239,6 +1253,28 @@ namespace knobkraft {
 			logAdaptationError(event, ex);
 		}
 		return {};
+	}
+
+	bool GenericAdaptation::hasCapability(midikraft::SynthParametersCapability** outCapability) const
+	{
+		py::gil_scoped_acquire acquire;
+		if (pythonModuleHasFunction(kGetParameterDefinitions)
+			&& pythonModuleHasFunction(kGetParameterValues))
+		{
+			*outCapability = dynamic_cast<midikraft::SynthParametersCapability*>(synthParametersCapabilityImpl_.get());
+			return true;
+		}
+		return false;
+	}
+
+	bool GenericAdaptation::hasCapability(std::shared_ptr<midikraft::SynthParametersCapability>& outCapability) const
+	{
+		midikraft::SynthParametersCapability* cap;
+		if (hasCapability(&cap)) {
+			outCapability = synthParametersCapabilityImpl_;
+			return true;
+		}
+		return false;
 	}
 
 	void GenericAdaptation::logAdaptationError(const char* methodName, std::exception& ex) const
