@@ -30,20 +30,15 @@ namespace py = pybind11;
 namespace knobkraft {
 	namespace {
 
-		void assignPatchBytesToDataFile(py::handle object, std::shared_ptr<midikraft::DataFile> const& patch)
+		bool assignPatchBytesToDataFile(py::handle object, const std::shared_ptr<midikraft::DataFile>& patch)
 		{
-			if (!patch || object.is_none()) {
-				return;
-			}
-			if (py::isinstance<py::sequence>(object) && !py::isinstance<py::str>(object)) {
-				auto bytes = object.cast<std::vector<int>>();
-				midikraft::Synth::PatchData newData;
-				newData.reserve(bytes.size());
-				for (auto byte : bytes) {
-					newData.push_back(static_cast<uint8>(std::clamp(byte, 0, 255)));
-				}
-				patch->setData(newData);
-			}
+			if (!py::isinstance<py::sequence>(object) || py::isinstance<py::str>(object))
+				return false;
+			auto bytes = object.cast<std::vector<int>>();
+			if (bytes.empty() || std::any_of(bytes.begin(), bytes.end(), [](int b) { return b < 0 || b > 255; }))
+				return false;
+			patch->setData(midikraft::Synth::PatchData(bytes.begin(), bytes.end()));
+			return true;
 		}
 
 		juce::var pyObjectToVar(py::handle object)
@@ -251,7 +246,6 @@ namespace knobkraft {
 		}
 		catch (py::error_already_set& ex) {
 			me_->logAdaptationError(kGetParameterDefinitions, ex);
-			ex.restore();
 		}
 		catch (std::exception& ex) {
 			me_->logAdaptationError(kGetParameterDefinitions, ex);
@@ -286,7 +280,6 @@ namespace knobkraft {
 		}
 		catch (py::error_already_set& ex) {
 			me_->logAdaptationError(kGetParameterValues, ex);
-			ex.restore();
 		}
 		catch (std::exception& ex) {
 			me_->logAdaptationError(kGetParameterValues, ex);
@@ -297,7 +290,7 @@ namespace knobkraft {
 	bool GenericSynthParametersCapability::setParameterValues(std::shared_ptr<midikraft::DataFile> patch, std::vector<midikraft::ParamVal> const& new_values) const
 	{
 		py::gil_scoped_acquire acquire;
-		if (!me_->pythonModuleHasFunction(kSetParameterValues)) {
+		if (!patch || !me_->pythonModuleHasFunction(kSetParameterValues)) {
 			return false;
 		}
 		try {
@@ -308,28 +301,20 @@ namespace knobkraft {
 				entry["value"] = varToPyObject(value.value);
 				parameter_values.append(entry);
 			}
-			auto patch_bytes = patchToIntVector(patch);
-			py::object pythonResult = me_->callMethod(kSetParameterValues, patch_bytes, parameter_values);
-			bool changed = false;
-			if (py::isinstance<py::tuple>(pythonResult)) {
-				py::tuple tupleResult = pythonResult;
-				if (tupleResult.size() > 0) {
-					changed = tupleResult[0].cast<bool>();
-				}
-				if (tupleResult.size() > 1) {
-					assignPatchBytesToDataFile(tupleResult[1], patch);
-				}
-				return changed;
+			// A Python setter may edit the list in place or return a replacement.
+			// Do not commit partial changes on failure.
+			py::list bytes = py::cast(patchToIntVector(patch));
+			auto result = me_->callMethod(kSetParameterValues, bytes, parameter_values);
+			if (py::isinstance<py::bool_>(result))
+				return result.cast<bool>() && assignPatchBytesToDataFile(bytes, patch);
+			if (py::isinstance<py::tuple>(result)) {
+				const auto pair = result.cast<py::tuple>();
+				return pair.size() == 2 && pair[0].cast<bool>() && assignPatchBytesToDataFile(pair[1], patch);
 			}
-			if (py::isinstance<py::sequence>(pythonResult) && !py::isinstance<py::str>(pythonResult)) {
-				assignPatchBytesToDataFile(pythonResult, patch);
-				return true;
-			}
-			return pythonResult.cast<bool>();
+			return assignPatchBytesToDataFile(result, patch);
 		}
 		catch (py::error_already_set& ex) {
 			me_->logAdaptationError(kSetParameterValues, ex);
-			ex.restore();
 		}
 		catch (std::exception& ex) {
 			me_->logAdaptationError(kSetParameterValues, ex);
@@ -353,25 +338,11 @@ namespace knobkraft {
 			}
 			py::object pythonResult = me_->callMethod(kCreateSetValueMessages, python_channel, patch_bytes, parameter_ids);
 			if (!pythonResult.is_none()) {
-				if (py::isinstance<py::tuple>(pythonResult)) {
-					py::tuple tupleResult = pythonResult;
-					if (tupleResult.size() >= 1) {
-						auto midiData = tupleResult[0].cast<std::vector<int>>();
-						result = GenericAdaptation::vectorToMessages(midiData);
-					}
-					if (tupleResult.size() >= 2) {
-						assignPatchBytesToDataFile(tupleResult[1], patch);
-					}
-				}
-				else {
-					auto midiData = pythonResult.cast<std::vector<int>>();
-					result = GenericAdaptation::vectorToMessages(midiData);
-				}
+				return GenericAdaptation::validatedHookMessages(pythonResult.cast<std::vector<int>>());
 			}
 		}
 		catch (py::error_already_set& ex) {
 			me_->logAdaptationError(kCreateSetValueMessages, ex);
-			ex.restore();
 		}
 		catch (std::exception& ex) {
 			me_->logAdaptationError(kCreateSetValueMessages, ex);
@@ -395,7 +366,6 @@ namespace knobkraft {
 		}
 		catch (py::error_already_set& ex) {
 			me_->logAdaptationError(kCreateFeatureVector, ex);
-			ex.restore();
 		}
 		catch (std::exception& ex) {
 			me_->logAdaptationError(kCreateFeatureVector, ex);

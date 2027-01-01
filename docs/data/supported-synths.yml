@@ -138,7 +138,7 @@ synths:
   synth: Prophet Rev2
   status: works
   type: native
-  kudos: ''
+  kudos: Parameter-aware Python adaptation available for tests and PatchTrans.
   availability: 2.10.2
 - manufacturer: DSI/Sequential
   synth: Prophet 12

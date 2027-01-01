@@ -748,13 +748,13 @@ def test_parameter_roundtrip_program_dumps(adaptation, test_data: testing.TestDa
 
 def _test_parameter_roundtrip_internal(adaptation, test_data):
     definitions = adaptation.parameterDefinitions()
-    if not definitions:
-        pytest.skip("parameterDefinitions returned no entries")
+    assert definitions
+    ids = [d["param_id"] for d in definitions]
+    assert len(set(ids)) == len(ids), "Parameter IDs must be unique"
 
-    base_patch = list(test_data[0].message.byte_list)
+    base_patch = list(next(iter(test_data)).message.byte_list)
     base_values = _parameter_value_map(adaptation, base_patch)
-    if not base_values:
-        pytest.skip("parameterValues returned no data")
+    assert set(base_values) == set(ids)
 
     for definition in definitions:
         allowed_values = _parameter_allowed_values(definition)
@@ -762,9 +762,14 @@ def _test_parameter_roundtrip_internal(adaptation, test_data):
             continue
         for candidate in allowed_values:
             patch_copy = list(base_patch)
-            assert adaptation.setParameterValues(
+            result = adaptation.setParameterValues(
                 patch_copy, [{"param_id": definition["param_id"], "value": candidate}]
-            ), f"setParameterValues failed for {definition['name']} ({candidate})"
+            )
+            if isinstance(result, tuple):
+                result, patch_copy = result
+            elif isinstance(result, list):
+                patch_copy, result = result, True
+            assert result is True, f"setParameterValues failed for {definition['name']} ({candidate})"
             observed = _parameter_value_map(adaptation, patch_copy)
             assert definition["param_id"] in observed
             assert observed[definition["param_id"]] == candidate

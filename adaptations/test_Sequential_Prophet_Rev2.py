@@ -2,6 +2,7 @@ from pathlib import Path
 
 import importlib.util
 import sys
+import pytest
 
 
 MODULE = Path(__file__).with_name("Sequential Prophet Rev2.py")
@@ -13,6 +14,21 @@ spec.loader.exec_module(Rev2)
 
 def _patch():
     return list(next(iter(Rev2.make_test_data().programs)).message.byte_list)
+
+
+def test_repacking_preserves_unused_bits_and_rejects_bad_lists_atomically():
+    patch = _patch()
+    patch[-4] |= 0x7c
+    original = patch.copy()
+    defs = _definitions_by_name()
+    shape = defs["Layer B Oscillator 2 Shape"]["param_id"]
+    steps = defs["Layer A Gated Sequencer Track 1 Steps"]["param_id"]
+    with pytest.raises(ValueError):
+        Rev2.setParameterValues(patch, [{"param_id": shape, "value": "Pulse"},
+                                        {"param_id": steps, "value": [1, 2]}])
+    assert patch == original
+    assert Rev2.setParameterValues(patch, [{"param_id": shape, "value": _values_by_id(patch)[shape]}])
+    assert patch == original
 
 
 def _definitions_by_name():

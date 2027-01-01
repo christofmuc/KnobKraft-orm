@@ -225,20 +225,10 @@ def _parameter_window(message):
     length = len(payload)
     if length == len(DW8000_PARAMETER_SPECS):
         return payload, 0, length
-    # Common case: the whole message is a DW8000 dump starting at byte 0
-    if length >= 7 and payload[0] == 0xf0 and payload[1] == 0x42 and payload[4] == 0x40 and payload[-1] == 0xf7:
-        return payload, 5, length - 1
-    # Fallback: search for the payload inside a larger message
-    for start in range(length - 6):
-        if (payload[start] == 0xf0 and payload[start + 1] == 0x42
-                and payload[start + 4] == 0x40):
-            end = None
-            for cursor in range(start + 6, length):
-                if payload[cursor] == 0xf7:
-                    end = cursor
-                    break
-            if end is None:
-                return None
+    # Program dumps may also contain a program change and a trailing write request.
+    for start in range(length - 5):
+        end = start + 5 + len(DW8000_PARAMETER_SPECS)
+        if end < length and payload[end] == 0xf7 and isEditBufferDump(payload[start:end + 1]):
             return payload, start + 5, end
     return None
 
@@ -260,7 +250,9 @@ def _raw_value_for_spec(value, spec):
         return _coerce_choice_value(spec, value)
     minimum = spec.get("min", 0)
     maximum = spec["max"]
-    return max(minimum, min(maximum, int(value)))
+    if not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"Value {value!r} outside {minimum}..{maximum}")
+    return value
 
 
 def _map_parameter_value(raw_value, spec):
@@ -318,26 +310,27 @@ def setParameterValues(patch, new_values=None):
     if window is None:
         return False
     container, start, end = window
-    changed = False
+    pending = {}
     for entry in new_values:
         param_id = entry.get("param_id")
-        if param_id is None:
-            continue
         spec = DW8000_SPEC_BY_ID.get(param_id)
         if spec is None:
-            continue
+            return False
         raw_value = _raw_value_for_spec(entry.get("value"), spec)
         offset = start + spec["index"]
         if offset >= end:
             return False
-        container[offset] = raw_value & 0x7f
-        changed = True
-    return changed, container
+        pending[offset] = raw_value
+    for offset, raw_value in pending.items():
+        container[offset] = raw_value
+    return True, container
 
 
 def createSetValueMessages(channel, patch, param_ids):
     result = []
     payload = _parameter_payload(patch)
+    if not payload or any(i not in DW8000_SPEC_BY_ID for i in param_ids):
+        return []
     for param in param_ids:
         # 0x41 is the program code for the parameter change message
         result.extend([0xf0, 0x42, 0x30 | (channel & 0x0f), 0x03, 0x41, param, payload[param],  0xf7])

@@ -688,6 +688,59 @@ The funky last return line is a Python idiom to convert a list of bytes (or inte
 
 Some capabilities are not required to be implemented, but enhance the user experience.
 
+## Synth parameters
+
+Implement both `parameterDefinitions()` and `parameterValues(patch, onlyActive)`
+to expose a patch through MidiKraft's `SynthParametersCapability`. Reading alone
+is useful for comparing patches. All other hooks in this section are optional.
+
+Here is a minimal example for a two-byte payload. Real adaptations also need to
+locate and validate the payload inside their synth's dump format.
+
+```python
+def parameterDefinitions():
+    return [
+        dict(param_id=10, name="Cutoff", param_type="value", values=[0, 127], cc_number=74),
+        dict(param_id=20, name="Wave", param_type="choice", values=["Saw", "Pulse"]),
+    ]
+
+def parameterValues(patch, onlyActive):
+    if len(patch) != 2 or patch[1] not in (0, 1):
+        return []
+    return [
+        dict(param_id=10, value=patch[0]),
+        dict(param_id=20, value=["Saw", "Pulse"][patch[1]]),
+    ]
+```
+
+Give each parameter a stable integer `param_id` and a descriptive `name`.
+Consumers match values by ID, even when `onlyActive=True` omits an inactive
+layer. Optional fields are `description`, `cc_number` and `nrpn_number`.
+Keep ranges and choice labels in the adaptation so all consumers agree.
+
+| `param_type` | `values` in the definition | Example patch value |
+| --- | --- | --- |
+| `value` | Inclusive minimum and maximum | `64` |
+| `choice` | Allowed labels | `"Saw"` |
+| `list` | Inclusive bounds for each element | `[12, 16, 23]` |
+| `choice_list` | Allowed labels for each element | `["Saw", "Pulse"]` |
+
+* `setParameterValues(patch, new_values)` receives a list of changes in the
+  same format as the read hook. Validate the entire batch, preserve unrelated
+  bits and update checksums. Return a replacement byte list, a pair
+  `(success, replacement)`, or a boolean after editing the supplied list in
+  place. On failure the host keeps the original patch.
+* `createSetValueMessages(channel, patch, param_ids)` reads the updated patch
+  and returns a flat list of complete MIDI messages with explicit status bytes.
+  The channel is zero-based. Return an empty list when live changes are unsupported.
+* `createFeatureVector(patch)` returns a list of numbers for patch comparison.
+  Keep the order and length consistent across patches of the same synth.
+
+See `KorgDW8000.py` for live SysEx changes, `Matrix1000.py` for packed fields
+and `Sequential Prophet Rev2.py` for layered parameters. These three Python
+models are for testing and external tools. The native Rev2 parameter capability
+currently supports reading and feature extraction only.
+
 ## Additional patch text views
 
 The optional `getClearText(message)` callback returns a list of `(name, text)` string

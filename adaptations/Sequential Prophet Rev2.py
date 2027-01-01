@@ -276,7 +276,7 @@ def setParameterValues(patch, new_values=None):
     for entry in new_values:
         spec = _SPEC_BY_ID.get(entry.get("param_id"))
         if spec is None:
-            continue
+            return False
         value = _encode(entry.get("value"), spec)
         index = spec["index"] + spec.get("offset", 0)
         if spec["length"] is None:

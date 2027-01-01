@@ -190,6 +190,7 @@ namespace knobkraft {
 		void insertFingerprint(Synth::PatchData const& patchData, std::string const& inName) const;
 
 	private:
+		static std::vector<MidiMessage> validatedHookMessages(const std::vector<int>& bytes);
 		std::vector<MidiMessage> patchEventMessages(const char* event, MidiChannel channel, std::vector<uint8> const& patchData) const;
 		friend class GenericEditBufferCapability;
 		std::shared_ptr<GenericEditBufferCapability> editBufferCapabilityImpl_;

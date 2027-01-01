@@ -119,7 +119,7 @@ Use the <a href="../../#checker">searchable model filter</a>, or choose a manufa
 | Synth | Status | Type | Release | Notes / thanks |
 | --- | --- | --- | --- | --- |
 | OB-6 | works | native | 2.10.2 |  |
-| Prophet Rev2 | works | native | 2.10.2 |  |
+| Prophet Rev2 | works | native | 2.10.2 | Parameter-aware Python adaptation available for tests and PatchTrans. |
 | Prophet 12 | works | adaptation | 2.10.2 | Thanks to @Andy2No |
 
 <a id="manufacturer-elektron"></a>

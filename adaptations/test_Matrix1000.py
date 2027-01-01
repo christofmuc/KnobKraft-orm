@@ -73,6 +73,14 @@ def test_unsigned_fields_ignore_unrelated_upper_bits():
     value = _value_by_id(patch)[keyboard_mode["param_id"]]
 
     assert value in keyboard_mode["values"]
+    edit = Matrix1000.convertToEditBuffer(0, patch)
+    data = Matrix1000.denibble(edit, 5, len(edit) - 2)
+    data[8] = 0xfc
+    edit[5:-2] = Matrix1000.nibble(data)
+    assert Matrix1000.setParameterValues(edit, [{"param_id": 0, "value": "Unison"}])
+    assert Matrix1000.denibble(edit, 5, len(edit) - 2)[8] == 0xfe
+    assert Matrix1000.isEditBufferDump(edit)
+    assert Matrix1000.parameterValues(edit[:-1]) == []
 
 
 def test_active_portamento_and_ramp_parameters_follow_all_native_uses():

@@ -632,128 +632,64 @@ namespace midikraft {
 		return fmt::format("{}{} P{}", (section == 0 ? "U" : "F"), ((bank % 4) + 1), (program+1));
 	}
 
+	// IDs follow the same parameter table on each layer, including inactive ones.
 	std::vector<ParamDef> Rev2::getParameterDefinitions() const {
-		Rev2Patch dummy; // Using the legacy code here
+		using Kind = SynthParameterDefinition::ParamType;
 		std::vector<ParamDef> result;
-		int i = 0;
-		std::string layerName = "Layer A ";
-		for (int layer = 0; layer < 2; layer++) {
-			if (layer == 1) {
-				layerName = "Layer B ";
-			}
-			for (auto const& param : dummy.allParameterDefinitions()) {
-				switch (param->type()) {
-				case SynthParameterDefinition::ParamType::INT: {
-					auto intParam = std::dynamic_pointer_cast<SynthIntValueParameterCapability>(param);
-					if (intParam) {
-						result.push_back(ParamDef{ i, layerName + param->name(), param->description(), ParamType::VALUE, juce::var(juce::Array<juce::var>({ intParam->minValue(), intParam->maxValue() })), {}, {} });
-					}
-					else {
-						spdlog::error("Expected param {} to be of type SynthIntValueParameterCapability", param->name());
-					}
-					break;
+		for (const std::string layer : { "Layer A ", "Layer B " }) {
+			for (const auto& p : Rev2Patch::parameterTable()) {
+				const bool choices = p.type() == Kind::LOOKUP || p.type() == Kind::LOOKUP_ARRAY;
+				const bool list = p.type() == Kind::INT_ARRAY || p.type() == Kind::LOOKUP_ARRAY;
+				juce::Array<juce::var> values;
+				if (choices) {
+					for (int v = p.minValue(); v <= p.maxValue(); ++v)
+						values.add(juce::String(p.lookup(v)));
 				}
-				case SynthParameterDefinition::ParamType::INT_ARRAY: {
-					auto intParam = std::dynamic_pointer_cast<SynthVectorParameterCapability>(param);
-					if (intParam) {
-						result.push_back(ParamDef{ i, layerName + param->name(), param->description(), ParamType::LIST, juce::var(juce::Array<juce::var>({ intParam->minValue(), intParam->maxValue() })), {}, {} });
-					}
-					else {
-						spdlog::error("Expected param {} to be of type SynthVectorParameterCapability", param->name());
-					}
-					break;
+				else {
+					values.add(p.minValue());
+					values.add(p.maxValue());
 				}
-				case SynthParameterDefinition::ParamType::LOOKUP: {
-					auto rev2Param = std::dynamic_pointer_cast<Rev2ParamDefinition>(param);
-					if (rev2Param) {
-						juce::StringArray allowedValues;
-						for (int j = rev2Param->minValue(); j <= rev2Param->maxValue(); j++) {
-							allowedValues.add(rev2Param->lookup(j));
-						}
-						result.push_back(ParamDef{ i, layerName + param->name(), param->description(), ParamType::CHOICE, allowedValues, {}, {} });
-					}
-					else {
-						spdlog::error("Expected param {} to be of type Rev2ParamDefinition", param->name());
-					}
-					break;
-				}
-				case SynthParameterDefinition::ParamType::LOOKUP_ARRAY:
-					auto rev2Param = std::dynamic_pointer_cast<Rev2ParamDefinition>(param);
-					if (rev2Param) {
-						juce::StringArray allowedValues;
-						for (int j = rev2Param->minValue(); j <= rev2Param->maxValue(); j++) {
-							allowedValues.add(rev2Param->lookup(j));
-						}
-						result.push_back(ParamDef{ i, layerName + param->name(), param->description(), ParamType::CHOICE_LIST, allowedValues, {}, {} });
-					}
-					else {
-						spdlog::error("Expected param {} to be of type Rev2ParamDefinition", param->name());
-					}
-				}
-				i = i + 1;
+				const auto type = choices ? (list ? CHOICE_LIST : CHOICE) : (list ? LIST : VALUE);
+				result.push_back({ static_cast<int>(result.size()), layer + p.name(), p.description(), type, values, {}, {} });
 			}
 		}
 		return result;
 	}
 
-	std::vector<ParamVal> Rev2::getParameterValues(std::shared_ptr<DataFile> const patch, bool onlyActive) const {
-		ignoreUnused(onlyActive); // TBD
-		auto rev2patch = std::dynamic_pointer_cast<Rev2Patch>(patch);
-		if (!rev2patch) {
+	std::vector<ParamVal> Rev2::getParameterValues(std::shared_ptr<DataFile> patch, bool onlyActive) const {
+		using Kind = SynthParameterDefinition::ParamType;
+		auto rev2 = std::dynamic_pointer_cast<Rev2Patch>(patch);
+		if (!rev2 || rev2->data().size() < 2046)
 			return {};
-		}
+
+		const int layers = onlyActive && rev2->at(cABMode) == 0 ? 1 : 2;
 		std::vector<ParamVal> result;
-		int i = 0;
-		for (int layer = 0; layer < 2; layer++) {
-			for (auto const& param : rev2patch->allParameterDefinitions()) {
-				auto rev2Param = std::dynamic_pointer_cast<Rev2ParamDefinition>(param);
-				rev2Param->setSourceLayer(layer);
-				switch (param->type()) {
-				case SynthParameterDefinition::ParamType::INT: {
-					auto intParam = std::dynamic_pointer_cast<SynthIntParameterCapability>(param);
-					int value = 0;
-					if (!intParam->valueInPatch(*patch, value)) {
-						spdlog::error("Failed to get integer value for parameter {}", param->name());
-					}
-					result.push_back(ParamVal{ i, juce::var(value) });
-					break;
+		for (int layer = 0; layer < layers; ++layer) {
+			for (const auto& p : Rev2Patch::parameterTable()) {
+				const bool choices = p.type() == Kind::LOOKUP || p.type() == Kind::LOOKUP_ARRAY;
+				const bool list = p.type() == Kind::INT_ARRAY || p.type() == Kind::LOOKUP_ARRAY;
+				const auto read = [&](int offset) {
+					const size_t index = layer * cLayerB + offset;
+					// Rev2 dumps omit the final two nominal sequencer bytes.
+					const int value = index < rev2->data().size() ? rev2->data()[index] : 0;
+					return choices ? juce::var(juce::String(p.lookup(value))) : juce::var(value);
+				};
+				const int id = static_cast<int>(result.size());
+				if (list) {
+					juce::Array<juce::var> values;
+					for (int i = p.readSysexIndex(); i <= p.readEndSysexIndex(); ++i)
+						values.add(read(i));
+					result.push_back({ id, values });
 				}
-				case SynthParameterDefinition::ParamType::INT_ARRAY: {
-					auto intParam = std::dynamic_pointer_cast<SynthVectorParameterCapability>(param);
-					std::vector<int> values;
-					if (!intParam->valueInPatch(*patch, values)) {
-						spdlog::error("Failed to get integer vector values for parameter {}", param->name());
-					}
-					juce::Array<juce::var> valueArray;
-					for (auto const& v : values) {
-						valueArray.add(juce::var(v));
-					}
-					result.push_back(ParamVal{ i, valueArray });
-					break;
+				else {
+					result.push_back({ id, read(p.readSysexIndex()) });
 				}
-				case SynthParameterDefinition::ParamType::LOOKUP: {
-					std::string value = param->valueInPatchToText(*patch);
-					result.push_back(ParamVal{ i, juce::var(value)});
-					break;
-				}
-				case SynthParameterDefinition::ParamType::LOOKUP_ARRAY:
-					juce::Array<juce::var> valueArray;
-					std::vector<int> int_values;
-					auto vectorParam = std::dynamic_pointer_cast<SynthVectorParameterCapability>(param);
-					if (!vectorParam->valueInPatch(*patch, int_values)) {
-						spdlog::error("Failed to get integer vector values for parameter {}", param->name());
-					}
-					for (auto const& v : int_values) {
-						valueArray.add(juce::var(rev2Param->lookup(v)));
-					}
-					result.push_back(ParamVal{ i, valueArray });
-				}
-				i = i + 1;
 			}
 		}
 		return result;
 	}
 
+	// The native bridge is read-only. Parameter writes are implemented by the Python model.
 	bool Rev2::setParameterValues(std::shared_ptr<DataFile> patch, std::vector<ParamVal> const& new_values) const
 	{
 		ignoreUnused(patch, new_values);
@@ -767,64 +703,29 @@ namespace midikraft {
 	}
 
 
-	std::vector<float> Rev2::createFeatureVector(std::shared_ptr<DataFile> const patch) const {
-		// TODO: This is experimental code, preparing for the similarity search.
-		auto rev2patch = std::dynamic_pointer_cast<Rev2Patch>(patch);
-		if (!rev2patch) {
-			return {};
-		}
-		auto definitions = getParameterDefinitions();
+	std::vector<float> Rev2::createFeatureVector(std::shared_ptr<DataFile> patch) const {
+		const auto values = getParameterValues(patch, false);
+		if (values.empty()) return {};
+		const auto definitions = getParameterDefinitions();
 		std::vector<float> result;
-		int i = 0;
-		for (int layer = 0; layer < 2; layer++) {
-			for (auto const& param : rev2patch->allParameterDefinitions()) {
-				auto rev2Param = std::dynamic_pointer_cast<Rev2ParamDefinition>(param);
-				rev2Param->setSourceLayer(layer);
-				switch (param->type()) {
-				case SynthParameterDefinition::ParamType::INT: {
-					auto intParam = std::dynamic_pointer_cast<SynthIntParameterCapability>(param);
-					int value = 0;
-					if (!intParam->valueInPatch(*patch, value)) {
-						spdlog::error("Failed to get integer value for parameter {}", param->name());
-					}
-					juce::Array<var> minMax = *definitions[i].values.getArray();
-					float range = static_cast<float>(minMax[1].operator int() - minMax[0].operator int());
-					result.push_back(static_cast<float>(value + minMax[0].operator int())/static_cast<float>(range));
-					break;
+		for (const auto& entry : values) {
+			const auto& def = definitions[entry.param_id];
+			auto append = [&](const juce::var& value) {
+				if (def.param_type == CHOICE || def.param_type == CHOICE_LIST) {
+					for (const auto& option : *def.values.getArray())
+						result.push_back(option == value ? 1.0f : 0.0f);
 				}
-				case SynthParameterDefinition::ParamType::INT_ARRAY: {
-					auto intParam = std::dynamic_pointer_cast<SynthVectorParameterCapability>(param);
-					std::vector<int> values;
-					juce::Array<var> minMax = *definitions[i].values.getArray();
-					float range = static_cast<float>(minMax[1].operator int() - minMax[0].operator int());
-					if (!intParam->valueInPatch(*patch, values)) {
-						spdlog::error("Failed to get integer vector values for parameter {}", param->name());
-					}
-					for (auto const& v : values) {
-						result.push_back(static_cast<float>(v + minMax[0].operator int()) / static_cast<float>(range));
-					}
-					break;
+				else {
+					const int lo = def.values[0], hi = def.values[1];
+					const float position = hi > lo ? float(int(value) - lo) / float(hi - lo) : 0.0f;
+					result.push_back(std::clamp(position, 0.0f, 1.0f));
 				}
-				case SynthParameterDefinition::ParamType::LOOKUP: {
-					std::string value = param->valueInPatchToText(*patch);
-					for (auto const& option : *definitions[i].values.getArray()) {
-						if (option == value) {
-							result.push_back(1.0f);
-						}
-						else {
-							result.push_back(0.0f);
-						}
-					}
-					break;
-				}
-				case SynthParameterDefinition::ParamType::LOOKUP_ARRAY:
-					spdlog::error("Lookup Arrays are not implemented for the Rev2, but param {} uses it", param->name());
-				}
-				i = i + 1;
+			};
+			if (auto* list = entry.value.getArray()) {
+				for (const auto& value : *list) append(value);
 			}
+			else append(entry.value);
 		}
 		return result;
 	}
-
-
 }

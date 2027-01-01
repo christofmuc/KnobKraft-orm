@@ -34,6 +34,7 @@ namespace midikraft {
 		virtual std::string layerName(int layerNo) const override;
 		virtual void setLayerName(int layerNo, std::string const &layerName) override;
 
+		static const std::vector<Rev2ParamDefinition>& parameterTable();
 		static std::shared_ptr<Rev2ParamDefinition> find(std::string const &paramID);
 
 	private:

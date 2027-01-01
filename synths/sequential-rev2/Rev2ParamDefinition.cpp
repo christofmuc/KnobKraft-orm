@@ -245,7 +245,7 @@ namespace midikraft {
 		return type_;
 	}
 
-	std::string Rev2ParamDefinition::lookup(int value) {
+	std::string Rev2ParamDefinition::lookup(int value) const {
 		return lookupFunction_(value);
 	}
 

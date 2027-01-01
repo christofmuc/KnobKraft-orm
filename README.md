@@ -45,7 +45,7 @@ This table is generated from `docs/data/supported-synths.yml` by `scripts/genera
 | DSI | Prophet 8 | works | adaptation | 2.10.2 |  |
 | DSI | Tempest | alpha | adaptation | 2.10.2 |  |
 | DSI/Sequential | OB-6 | works | native | 2.10.2 |  |
-| DSI/Sequential | Prophet Rev2 | works | native | 2.10.2 |  |
+| DSI/Sequential | Prophet Rev2 | works | native | 2.10.2 | Parameter-aware Python adaptation available for tests and PatchTrans. |
 | DSI/Sequential | Prophet 12 | works | adaptation | 2.10.2 | Thanks to @Andy2No |
 | Elektron | Analog Rytm | beta | adaptation | 2.10.2 | Thanks to @RadekPilich for the request! |
 | Elektron | Digitone | alpha | adaptation | 2.10.2 | This needs more work, owners please provide feedback so we can complete it. |

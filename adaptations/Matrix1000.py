@@ -456,9 +456,9 @@ def _encode_parameter_value(value, spec):
 def _parameter_payload(patch):
     if not (isSingleProgramDump(patch) or isEditBufferDump(patch)):
         return None
-    payload = denibble(patch, 5, len(patch) - 2)
-    if len(payload) < 134:
+    if len(patch) != 275 or patch[-1] != 0xF7:
         return None
+    payload = denibble(patch, 5, len(patch) - 2)
     return payload
 
 
@@ -514,12 +514,15 @@ def setParameterValues(patch, new_values=None):
     for entry in new_values:
         spec = _MATRIX_SPEC_BY_ID.get(entry.get("param_id"))
         if spec is None:
-            continue
+            return False
         raw_value = _encode_parameter_value(entry.get("value"), spec)
         index = spec["index"]
         if spec["bit"] is not None:
             mask = 1 << spec["bit"]
             payload[index] = (payload[index] & ~mask) | ((raw_value & 0x01) << spec["bit"])
+        elif spec["bits"] > 0:
+            mask = (1 << spec["bits"]) - 1
+            payload[index] = (payload[index] & ~mask) | raw_value
         else:
             payload[index] = raw_value
         applied = True

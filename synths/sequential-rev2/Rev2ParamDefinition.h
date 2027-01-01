@@ -49,7 +49,7 @@ namespace midikraft {
 		virtual int getSourceLayer() const override;
 
 		// Internal use only, for legacy integration
-		std::string lookup(int value);
+		std::string lookup(int value) const;
 
 	private:
 		ParamType type_;

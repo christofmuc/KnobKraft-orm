@@ -220,6 +220,10 @@ namespace midikraft {
 		Rev2ParamDefinition(980, 1043, 128, 255, "Poly Seq Vel 6", 960)
 	};
 
+	const std::vector<Rev2ParamDefinition>& Rev2Patch::parameterTable() {
+		return nrpns;
+	}
+
 	Rev2Patch::Rev2Patch() : Patch(Rev2::PATCH), number_(MidiProgramNumber::invalidProgram())
 	{
 		// Load the init patch
