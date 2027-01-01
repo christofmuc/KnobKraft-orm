@@ -10,7 +10,7 @@ project(MidiKraft-Oberheim-Matrix1000)
 
 # Define the sources for the static library
 set(Sources
-	Matrix1000.cpp Matrix1000.h
+	Matrix1000.cpp Matrix1000.h Matrix1000Parameters.cpp
 	Matrix1000_GlobalSettings.cpp Matrix1000_GlobalSettings.h
 	#Matrix1000BCR.cpp Matrix1000BCR.h
 	Matrix1000ParamDefinition.cpp Matrix1000ParamDefinition.h
@@ -24,7 +24,7 @@ add_library(midikraft-oberheim-matrix1000 ${Sources})
 target_include_directories(midikraft-oberheim-matrix1000 PUBLIC ${CMAKE_CURRENT_LIST_DIR} PRIVATE ${JUCE_INCLUDES} "${icu_SOURCE_DIR}/include")
 if(WIN32)
 	target_link_directories(midikraft-oberheim-matrix1000 PUBLIC "${icu_SOURCE_DIR}/lib64")
-	target_link_libraries(midikraft-oberheim-matrix1000 juce-utils midikraft-base spdlog::spdlog)
+	target_link_libraries(midikraft-oberheim-matrix1000 juce-utils midikraft-base spdlog::spdlog icuuc)
 ELSEIF(APPLE)
 	target_link_libraries(midikraft-oberheim-matrix1000 juce-utils midikraft-base spdlog::spdlog ICU::data ICU::uc)
 ELSE()

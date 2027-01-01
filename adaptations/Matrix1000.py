@@ -421,9 +421,6 @@ def _decode_parameter_value(payload, spec):
         raw_value -= 0x100
     elif spec["bits"] > 0:
         raw_value &= (1 << spec["bits"]) - 1
-    choices = spec["choices"]
-    if choices is not None and 0 <= raw_value < len(choices):
-        return choices[raw_value]
     return raw_value
 
 
@@ -498,6 +495,10 @@ def parameterValues(patch, onlyActive=False):
         active = spec["active"]
         if onlyActive and active is not None and not active(payload, value):
             continue
+        # Activity predicates need the numeric code, before 0 becomes "Off" or "No Sync".
+        choices = spec["choices"]
+        if choices is not None and 0 <= value < len(choices):
+            value = choices[value]
         values.append({"param_id": spec["param_id"], "value": value})
     return values
 
