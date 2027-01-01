@@ -211,6 +211,10 @@ private:
     TypedNamedValueSet synthModel_;
     TypedNamedValueSet uiModel_;
     juce::ValueTree uiValueTree_;
+#ifdef ORM_WEB_EDITOR
+    std::unique_ptr<class WebEditor> webEditor_;
+    bool webPatchAvailable_ = false;
+#endif
     TypedNamedValueSet controllerModel_;
 
     juce::Rectangle<int> gridBounds_;

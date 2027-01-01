@@ -41,8 +41,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_definitions(-D_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)
 
-# To avoid dependency on WebKit. This also came with MacOS, but as webkit is heavyweight, it is probably a good idea to turn it off for all
-option(JUCE_CONFIG_JUCE_WEB_BROWSER OFF) 
+option(ORM_WEB_EDITOR "Build the experimental Windows WebView2 parameter editor" OFF)
+if(ORM_WEB_EDITOR AND NOT WIN32)
+    message(FATAL_ERROR "ORM_WEB_EDITOR currently requires Windows and WebView2")
+endif()
 
 # Function to parse semver version with optional patch level
 function(parse_semver version major minor patch)
@@ -240,10 +242,23 @@ target_compile_definitions(juce-static
 		JUCE_COREGRAPHICS_DRAW_ASYNC=1
 		JUCE_WIN_PER_MONITOR_DPI_AWARE=1
 		JUCE_USE_FLAC=1
-                JUCE_WEB_BROWSER=0
+                JUCE_WEB_BROWSER=$<BOOL:${ORM_WEB_EDITOR}>
 		# JUCE_USE_WINRT_MIDI=1 # So much doesn't work when activating this that this is really scary
 	INTERFACE
 		$<TARGET_PROPERTY:juce-static,COMPILE_DEFINITIONS>)
+
+if(ORM_WEB_EDITOR)
+    set(ORM_WEBVIEW2_SDK "" CACHE PATH "Microsoft.Web.WebView2 NuGet package directory")
+    if(NOT EXISTS "${ORM_WEBVIEW2_SDK}/build/native/include/WebView2.h")
+        message(FATAL_ERROR "Set ORM_WEBVIEW2_SDK to an installed Microsoft.Web.WebView2 package")
+    endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64")
+        message(FATAL_ERROR "ORM_WEB_EDITOR currently requires Windows x64")
+    endif()
+    target_compile_definitions(juce-static PUBLIC JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1)
+    target_include_directories(juce-static SYSTEM PUBLIC "${ORM_WEBVIEW2_SDK}/build/native/include")
+    target_link_libraries(juce-static PUBLIC "${ORM_WEBVIEW2_SDK}/build/native/x64/WebView2LoaderStatic.lib" version shlwapi)
+endif()
 
 target_include_directories(juce-static
 	INTERFACE
