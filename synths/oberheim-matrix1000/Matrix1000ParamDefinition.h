@@ -171,7 +171,8 @@ namespace midikraft {
 
 	class Matrix1000ParamDefinition : public SynthParameterDefinition, public SynthIntParameterCapability, public SynthParameterActiveDetectionCapability {
 	public:
-		static std::vector<std::shared_ptr<SynthParameterDefinition>> allDefinitions;
+		static const std::vector<std::shared_ptr<Matrix1000ParamDefinition>> allDefinitions;
+		const TValueLookup& choices() const;
 
 		Matrix1000ParamDefinition(Matrix1000Param id, int sysExIndex, int paramValue, int bits, std::string const &description) :
 			paramId_(id), sysexIndex_(sysExIndex), controller_(paramValue), bits_(bits), bitposition_(-1), description_(description), activeIfNonNull_(false) {

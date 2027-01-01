@@ -33,7 +33,11 @@ def test_parameter_values_can_report_only_active_controls():
     patch = _example_patch()
 
     assert len(Matrix1000.parameterValues(patch)) == 146
-    assert len(Matrix1000.parameterValues(patch, onlyActive=True)) < 146
+    active = _value_by_id(patch, only_active=True)
+    definitions = _definition_by_name()
+    assert definitions["DCO 1 Variable Wave"]["param_id"] not in active
+    assert definitions["DCO Sync Mode"]["param_id"] not in active
+    assert active[definitions["DCO 1 Pulse Wave"]["param_id"]] == "On"
 
 
 def test_setting_bitfield_preserves_sibling_and_rebuilds_checksum():

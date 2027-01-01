@@ -2,6 +2,24 @@
 
 This is C++ code used by the free Sysx Librarian [KnobKraft Orm](https://github.com/christofmuc/KnobKraft-orm) to talk to the synthesizer and pull and send patches from the device.
 
+## Patch editing
+
+The native synth exposes 146 stored parameters through `SynthParametersCapability`.
+Their IDs and names match [the Python adaptation](../../adaptations/Matrix1000.py).
+Keep the IDs stable when editing the table. Use `getParameterValues(patch, false)`
+for a complete editor, since filtering to active parameters hides switches that
+are currently off.
+
+Apply a batch with `setParameterValues` before calling `createSetValueMessages`
+with the changed IDs. A failed batch leaves the patch unchanged. The live
+messages combine flags sharing a byte and send each affected modulation path
+once, including its source, amount and destination. The caller handles MIDI
+output. See the [Matrix-1000 Owner's Manual, pp. 43–44](https://www.smemmusic.ch/sites/default/files/2025-11/oberheim_matrix-1000_user_manual_en.pdf#page=45).
+
+The [comparison tests](../../tests/matrix1000_parameters_test.cpp) exercise both
+implementations on the same program dump. Run `patch_database_migration_test`
+with `--test-case="Matrix-1000*"` to select them.
+
 ## Introduction to MidiKraft
 
 MidiKraft is C++ for writing software like editors and librarians to interface specific hardware MIDI devices.

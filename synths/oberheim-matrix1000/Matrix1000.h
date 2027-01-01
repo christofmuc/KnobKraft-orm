@@ -9,6 +9,7 @@
 #include "JuceHeader.h"
 
 #include "Synth.h"
+#include "DetailedParametersCapability.h"
 #include "Patch.h"
 #include "HasBanksCapability.h"
 #include "EditBufferCapability.h"
@@ -28,11 +29,18 @@ namespace midikraft {
 		public SimpleDiscoverableDevice,
 		public HasBanksCapability, 
 		public EditBufferCapability, public ProgramDumpCabability, public StreamLoadCapability, // pretty complete MIDI implementation of the Matrix1000
-		public SoundExpanderCapability, public GlobalSettingsCapability
+		public SoundExpanderCapability, public GlobalSettingsCapability, public SynthParametersCapability
 	{
 	public:
 		Matrix1000();
 		virtual ~Matrix1000() override;
+
+		// SynthParametersCapability
+		std::vector<ParamDef> getParameterDefinitions() const override;
+		std::vector<ParamVal> getParameterValues(std::shared_ptr<DataFile> patch, bool onlyActive) const override;
+		bool setParameterValues(std::shared_ptr<DataFile> patch, const std::vector<ParamVal>& changes) const override;
+		std::vector<MidiMessage> createSetValueMessages(MidiChannel channel, std::shared_ptr<DataFile> patch, std::vector<int> ids) const override;
+		std::vector<float> createFeatureVector(std::shared_ptr<DataFile>) const override { return {}; }
 
 		// Basic Synth implementation
 		virtual std::string getName() const override;

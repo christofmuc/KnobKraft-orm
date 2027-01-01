@@ -369,6 +369,7 @@ if(BUILD_UNIT_TESTS)
 		tests/upload_handshake_test.cpp
 		tests/patch_event_test.cpp
 		tests/synth_parameters_test.cpp
+		tests/matrix1000_parameters_test.cpp
 		tests/test_helpers.h
 		The-Orm/UserBankFactory.cpp)
 	target_include_directories(patch_database_migration_test PRIVATE
@@ -384,8 +385,16 @@ if(BUILD_UNIT_TESTS)
 		midikraft-database
 		knobkraft-generic-adaptation
 		midikraft-access-virus
+		midikraft-oberheim-matrix1000
 		midikraft-sequential-rev2
 		SQLiteCpp)
+	if(WIN32)
+		# Matrix1000Patch uses ICU for patch names. The tests run outside The-Orm.
+		add_custom_command(TARGET patch_database_migration_test POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different
+				"${icu_SOURCE_DIR}/bin64/icuuc78.dll" "${icu_SOURCE_DIR}/bin64/icudt78.dll"
+				"$<TARGET_FILE_DIR:patch_database_migration_test>")
+	endif()
 
 	add_executable(patch_text_test
 		tests/patch_text_test.cpp

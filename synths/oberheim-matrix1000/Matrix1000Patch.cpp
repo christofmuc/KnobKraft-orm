@@ -125,7 +125,8 @@ namespace midikraft {
 
 	std::vector<std::shared_ptr<SynthParameterDefinition>> Matrix1000Patch::allParameterDefinitions() const
 	{
-		return Matrix1000ParamDefinition::allDefinitions;
+		const auto& definitions = Matrix1000ParamDefinition::allDefinitions;
+		return { definitions.begin(), definitions.end() };
 	}
 
 }
