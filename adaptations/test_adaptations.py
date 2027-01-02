@@ -47,6 +47,33 @@ def require_implemented(function_implemented):
     return decorator
 
 
+def _parameter_allowed_values(definition):
+    if "test_values" in definition:
+        return list(definition["test_values"])
+    if definition.get("param_type") == "choice":
+        return list(definition.get("values", []))
+    if definition.get("param_type") == "choice_list":
+        length = int(definition.get("list_length", 1))
+        return [[label] * length for label in definition["values"]]
+    value_range = definition.get("values", [0, 0])
+    start = int(value_range[0])
+    end = int(value_range[1])
+    if definition.get("param_type") == "list":
+        length = int(definition.get("list_length", 1))
+        return [[start] * length, [end] * length]
+    return list(range(start, end + 1))
+
+
+def test_choice_list_candidates():
+    definition = {"param_type": "choice_list", "values": ["Saw", "Pulse"], "list_length": 2}
+    assert _parameter_allowed_values(definition) == [["Saw", "Saw"], ["Pulse", "Pulse"]]
+
+
+def _parameter_value_map(adaptation, patch):
+    values = adaptation.parameterValues(patch, False)
+    return {entry["param_id"]: entry["value"] for entry in values}
+
+
 @pytest.fixture
 def test_data(request) -> Optional[testing.TestData]:
     adaptation = request.getfixturevalue("adaptation")
@@ -94,8 +121,6 @@ def test_extract_name_from_edit_buffer(adaptation, test_data: testing.TestData):
     if count == 0:
         # Nothing was generated that has a name attached, but nameFromDump was implemented. Fail test!
         pytest.fail(f"{adaptation.name()} did not generate a single edit buffer with name to test nameFromDump")
-
-
 def get_rename_target_name(program, test_data):
     if hasattr(program, "rename_name") and program.rename_name is not None:
         return program.rename_name
@@ -711,3 +736,68 @@ def test_download_multiple_banks_via_mock_device(adaptation, test_data: testing.
         assert controller.sent_messages == test_data.expected_multi_bank_sent_messages(test_data, adaptation)
 
     assert_librarian_downloaded_patches(adaptation, result)
+
+
+@require_implemented("parameterDefinitions")
+@require_implemented("parameterValues")
+@require_implemented("setParameterValues")
+@require_testdata("edit_buffers")
+def test_parameter_roundtrip_edit_buffers(adaptation, test_data: testing.TestData):
+    _test_parameter_roundtrip_internal(adaptation, test_data.edit_buffers)
+
+
+@require_implemented("parameterDefinitions")
+@require_implemented("parameterValues")
+@require_implemented("setParameterValues")
+@require_testdata("programs")
+def test_parameter_roundtrip_program_dumps(adaptation, test_data: testing.TestData):
+    _test_parameter_roundtrip_internal(adaptation, test_data.programs)
+
+
+def _apply_parameter_edits(adaptation, original, edits):
+    patch = list(original)
+    result = adaptation.setParameterValues(patch, edits)
+    if isinstance(result, tuple):
+        result, patch = result
+    elif isinstance(result, list):
+        patch, result = result, True
+    assert result is True, f"setParameterValues rejected {len(edits)} edits"
+    return list(patch)
+
+
+def _test_parameter_roundtrip_internal(adaptation, test_data):
+    definitions = adaptation.parameterDefinitions()
+    assert definitions
+    ids = [d["param_id"] for d in definitions]
+    assert len(set(ids)) == len(ids), "Parameter IDs must be unique"
+
+    # Generated candidates cannot expose values missing from the definitions.
+    # Check every real dump, including reserved bits, headers and checksums.
+    base_patch = None
+    for index, example in enumerate(test_data):
+        original = list(example.message.byte_list)
+        values = adaptation.parameterValues(original.copy(), False)
+        assert sorted(v["param_id"] for v in values) == sorted(ids)
+        rewritten = _apply_parameter_edits(adaptation, original, values)
+        assert rewritten == original, f"Unchanged parameter write modified dump {index}"
+        if base_patch is None:
+            base_patch = original
+    assert base_patch is not None, "Expected at least one patch"
+    base_values = _parameter_value_map(adaptation, base_patch)
+
+    for definition in definitions:
+        allowed_values = _parameter_allowed_values(definition)
+        if not allowed_values:
+            continue
+        for candidate in allowed_values:
+            patch_copy = _apply_parameter_edits(
+                adaptation, base_patch, [{"param_id": definition["param_id"], "value": candidate}]
+            )
+            observed = _parameter_value_map(adaptation, patch_copy)
+            assert definition["param_id"] in observed
+            assert observed[definition["param_id"]] == candidate
+            for other_id, original_value in base_values.items():
+                if other_id == definition["param_id"]:
+                    continue
+                assert observed[other_id] == original_value, \
+                    f"Parameter {other_id} changed while editing {definition['param_id']}"

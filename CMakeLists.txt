@@ -368,6 +368,7 @@ if(BUILD_UNIT_TESTS)
 		tests/trigon_rename_test.cpp
 		tests/upload_handshake_test.cpp
 		tests/patch_event_test.cpp
+		tests/synth_parameters_test.cpp
 		tests/test_helpers.h
 		The-Orm/UserBankFactory.cpp)
 	target_include_directories(patch_database_migration_test PRIVATE
@@ -383,6 +384,7 @@ if(BUILD_UNIT_TESTS)
 		midikraft-database
 		knobkraft-generic-adaptation
 		midikraft-access-virus
+		midikraft-sequential-rev2
 		SQLiteCpp)
 
 	add_executable(patch_text_test

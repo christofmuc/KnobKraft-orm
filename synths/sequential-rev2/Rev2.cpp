@@ -632,4 +632,100 @@ namespace midikraft {
 		return fmt::format("{}{} P{}", (section == 0 ? "U" : "F"), ((bank % 4) + 1), (program+1));
 	}
 
+	// IDs follow the same parameter table on each layer, including inactive ones.
+	std::vector<ParamDef> Rev2::getParameterDefinitions() const {
+		using Kind = SynthParameterDefinition::ParamType;
+		std::vector<ParamDef> result;
+		for (const std::string layer : { "Layer A ", "Layer B " }) {
+			for (const auto& p : Rev2Patch::parameterTable()) {
+				const bool choices = p.type() == Kind::LOOKUP || p.type() == Kind::LOOKUP_ARRAY;
+				const bool list = p.type() == Kind::INT_ARRAY || p.type() == Kind::LOOKUP_ARRAY;
+				juce::Array<juce::var> values;
+				if (choices) {
+					for (int v = p.minValue(); v <= p.maxValue(); ++v)
+						values.add(juce::String(p.lookup(v)));
+				}
+				else {
+					values.add(p.minValue());
+					values.add(p.maxValue());
+				}
+				const auto type = choices ? (list ? CHOICE_LIST : CHOICE) : (list ? LIST : VALUE);
+				result.push_back({ static_cast<int>(result.size()), layer + p.name(), p.description(), type, values, {}, {} });
+			}
+		}
+		return result;
+	}
+
+	std::vector<ParamVal> Rev2::getParameterValues(std::shared_ptr<DataFile> patch, bool onlyActive) const {
+		using Kind = SynthParameterDefinition::ParamType;
+		auto rev2 = std::dynamic_pointer_cast<Rev2Patch>(patch);
+		if (!rev2 || rev2->data().size() < 2046)
+			return {};
+
+		const int layers = onlyActive && rev2->at(cABMode) == 0 ? 1 : 2;
+		std::vector<ParamVal> result;
+		for (int layer = 0; layer < layers; ++layer) {
+			for (const auto& p : Rev2Patch::parameterTable()) {
+				const bool choices = p.type() == Kind::LOOKUP || p.type() == Kind::LOOKUP_ARRAY;
+				const bool list = p.type() == Kind::INT_ARRAY || p.type() == Kind::LOOKUP_ARRAY;
+				const auto read = [&](int offset) {
+					const size_t index = layer * cLayerB + offset;
+					// Rev2 dumps omit the final two nominal sequencer bytes.
+					const int value = index < rev2->data().size() ? rev2->data()[index] : 0;
+					return choices ? juce::var(juce::String(p.lookup(value))) : juce::var(value);
+				};
+				const int id = static_cast<int>(result.size());
+				if (list) {
+					juce::Array<juce::var> values;
+					for (int i = p.readSysexIndex(); i <= p.readEndSysexIndex(); ++i)
+						values.add(read(i));
+					result.push_back({ id, values });
+				}
+				else {
+					result.push_back({ id, read(p.readSysexIndex()) });
+				}
+			}
+		}
+		return result;
+	}
+
+	// The native bridge is read-only. Parameter writes are implemented by the Python model.
+	bool Rev2::setParameterValues(std::shared_ptr<DataFile> patch, std::vector<ParamVal> const& new_values) const
+	{
+		ignoreUnused(patch, new_values);
+		return false;
+	}
+
+	std::vector<MidiMessage> Rev2::createSetValueMessages(MidiChannel const channel, std::shared_ptr<DataFile> const patch, std::vector<int> param_ids) const
+	{
+		ignoreUnused(channel, patch, param_ids);
+		return {};
+	}
+
+
+	std::vector<float> Rev2::createFeatureVector(std::shared_ptr<DataFile> patch) const {
+		const auto values = getParameterValues(patch, false);
+		if (values.empty()) return {};
+		const auto definitions = getParameterDefinitions();
+		std::vector<float> result;
+		for (const auto& entry : values) {
+			const auto& def = definitions[entry.param_id];
+			auto append = [&](const juce::var& value) {
+				if (def.param_type == CHOICE || def.param_type == CHOICE_LIST) {
+					for (const auto& option : *def.values.getArray())
+						result.push_back(option == value ? 1.0f : 0.0f);
+				}
+				else {
+					const int lo = def.values[0], hi = def.values[1];
+					const float position = hi > lo ? float(int(value) - lo) / float(hi - lo) : 0.0f;
+					result.push_back(std::clamp(position, 0.0f, 1.0f));
+				}
+			};
+			if (auto* list = entry.value.getArray()) {
+				for (const auto& value : *list) append(value);
+			}
+			else append(entry.value);
+		}
+		return result;
+	}
 }

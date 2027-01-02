@@ -45,6 +45,14 @@ namespace midikraft {
 
 	std::function<std::string(int)> noteNumberToName = [](int value) { return MidiNote(value).name(); };
 
+	// Polyphonic steps are stored as bytes. The init patch uses 255 for
+	// ties. Keep other high codes distinct without passing them to MidiNote.
+	static std::function<std::string(int)> polyNoteName = [](int value) -> std::string {
+		if (value == 255) return "Tie";
+		if (value > 127) return "Raw " + std::to_string(value);
+		return noteNumberToName(value);
+	};
+
 	std::vector<Rev2ParamDefinition> nrpns = {
 		Rev2ParamDefinition(0, 0, 120, "Osc 1 Freq", 0, noteNumberToName),
 		Rev2ParamDefinition(1, 0, 100, "Osc 1 Freq Fine", 2),
@@ -83,7 +91,7 @@ namespace midikraft {
 		Rev2ParamDefinition(34, 0, 127, "Env VCA Decay", 45),
 		Rev2ParamDefinition(35, 0, 127, "Env VCA Sustain", 48),
 		Rev2ParamDefinition(36, 0, 127, "Env VCA Release", 51),
-		Rev2ParamDefinition(37, 0, 127, "LFO 1 Freq", 53),
+		Rev2ParamDefinition(37, 0, 150, "LFO 1 Freq", 53),
 		Rev2ParamDefinition(38, 0, 4, "LFO 1 Shape", 57, kLfoShape),
 		Rev2ParamDefinition(39, 0, 127, "LFO 1 Amt", 61),
 		Rev2ParamDefinition(40, 0, 52, "LFO 1 Dest", 65, kLfoDestinations),
@@ -206,19 +214,23 @@ namespace midikraft {
 		Rev2ParamDefinition(224, 239, 0, 126, "Seq Track 3", 172), // 126 is Reset
 		Rev2ParamDefinition(240, 255, 0, 126, "Seq Track 4", 188), // 126 is Reset
 		// TODO - really no values ?
-		Rev2ParamDefinition(276, 339, 0, 127, "Poly Seq Note 1", 256, noteNumberToName),
-		Rev2ParamDefinition(340, 403, 128, 255, "Poly Seq Vel 1", 320),
-		Rev2ParamDefinition(404, 467, 0, 127, "Poly Seq Note 2", 384, noteNumberToName),
-		Rev2ParamDefinition(468, 531, 128, 255, "Poly Seq Vel 2", 448),
-		Rev2ParamDefinition(532, 595, 0, 127, "Poly Seq Note 3", 512, noteNumberToName),
-		Rev2ParamDefinition(596, 659, 128, 255, "Poly Seq Vel 3", 576),
-		Rev2ParamDefinition(660, 723, 0, 127, "Poly Seq Note 4", 640, noteNumberToName),
-		Rev2ParamDefinition(724, 787, 128, 255, "Poly Seq Vel 4", 704),
-		Rev2ParamDefinition(788, 851, 0, 127, "Poly Seq Note 5", 768, noteNumberToName),
-		Rev2ParamDefinition(852, 915, 128, 255, "Poly Seq Vel 5", 832),
-		Rev2ParamDefinition(916, 979, 0, 127, "Poly Seq Note 6", 896, noteNumberToName),
-		Rev2ParamDefinition(980, 1043, 128, 255, "Poly Seq Vel 6", 960)
+		Rev2ParamDefinition(276, 339, 0, 255, "Poly Seq Note 1", 256, polyNoteName),
+		Rev2ParamDefinition(340, 403, 0, 255, "Poly Seq Vel 1", 320),
+		Rev2ParamDefinition(404, 467, 0, 255, "Poly Seq Note 2", 384, polyNoteName),
+		Rev2ParamDefinition(468, 531, 0, 255, "Poly Seq Vel 2", 448),
+		Rev2ParamDefinition(532, 595, 0, 255, "Poly Seq Note 3", 512, polyNoteName),
+		Rev2ParamDefinition(596, 659, 0, 255, "Poly Seq Vel 3", 576),
+		Rev2ParamDefinition(660, 723, 0, 255, "Poly Seq Note 4", 640, polyNoteName),
+		Rev2ParamDefinition(724, 787, 0, 255, "Poly Seq Vel 4", 704),
+		Rev2ParamDefinition(788, 851, 0, 255, "Poly Seq Note 5", 768, polyNoteName),
+		Rev2ParamDefinition(852, 915, 0, 255, "Poly Seq Vel 5", 832),
+		Rev2ParamDefinition(916, 979, 0, 255, "Poly Seq Note 6", 896, polyNoteName),
+		Rev2ParamDefinition(980, 1043, 0, 255, "Poly Seq Vel 6", 960)
 	};
+
+	const std::vector<Rev2ParamDefinition>& Rev2Patch::parameterTable() {
+		return nrpns;
+	}
 
 	Rev2Patch::Rev2Patch() : Patch(Rev2::PATCH), number_(MidiProgramNumber::invalidProgram())
 	{
